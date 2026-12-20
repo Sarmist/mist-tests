@@ -1,0 +1,35 @@
+default:
+  tags:
+    - $TGT_RUNNER
+
+
+workflow:
+  name: 'Pipeline for Sols $ENVIRONMENT CC Server Deployment'
+  rules:
+  - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
+    variables:
+        TGT_RUNNER: Test-SDEP-PROD #SDEP-Prod
+
+stages:
+- CC Server Installation
+
+variables:
+  ENVIRONMENT:
+    description: "Please Select Target environment."
+    value: ""
+    options:
+      - ""
+      - proving
+      - training
+      - production
+   
+CC-Provisioner:
+  stage: CC Server Installation
+  trigger:
+    include: '.gitlab-ci-cc.yml'
+  variables:
+    VPC: "prod"
+    INVENTORY: $ENVIRONMENT
+  rules:
+    - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(preprod)/ || $ENVIRONMENT=~ /^(production)/
+      when: manual
