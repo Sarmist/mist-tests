@@ -1,17 +1,19 @@
 image:
   name: ccg-cmdg-docker-virtual.artifactory.alm.corp.hmrc.gov.uk/ansible-local/cmdg-ansible:2.13.6
 
+stages:
+  - validate
+  - apply
+
 default:
   tags:
-    - Test-SDEP-PROD #SDEP-Prod
-
+    - SDEP-Prod
 
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push"'
       when: never
     - when: always
-
 
 variables:
   AWS_DEFAULT_REGION: eu-west-2
@@ -20,31 +22,32 @@ variables:
   LOADED_VAULT_TOKEN: "$PROD_VAULT_TOKEN"
 
 .ssh_setup:
-before_script:
-  - mkdir -p ~/.ssh
-  - chmod 700 ~/.ssh
-  - echo -e "$PROD_SSH_KEY_VALUE" | tr -d '\r' > ~/.ssh/id_rsa
-  - chmod 600 ~/.ssh/id_rsa
-  - chmod 700 ../*
-  - ls -lrt ~/.ssh
+  before_script:
+    - mkdir -p "${HOME}/.ssh"
+    - chmod 700 "${HOME}/.ssh"
+    - echo -e "$PROD_SSH_KEY_VALUE" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 "${HOME}/.ssh/id_rsa"
+  after_script:
+    - rm -f "${HOME}/.ssh/id_rsa"
 
-stages:
-- validate
-- apply
-
-ansible-syntax:
+ansible_syntax_check:
   stage: validate
-  variables:
-    CI_DEBUG_TRACE: "true"
   script:
-  - ansible-playbook -v dctm-cc-prod.yml  -i tf_inventories/$VPC/$INVENTORY --syntax-check
-
-deploying-CC:
-  stage: apply
-  script:
-  - ansible-playbook -vv -i tf_inventories/$VPC/$INVENTORY dctm-cc-prod.yml
+    - ansible-playbook ${ANSIBLE_VERBOSITY} -i "tf_inventories/${VPC}/${INVENTORY}" dctm-cc-prod.yml --syntax-check
   rules:
-  - if: $CI_PIPELINE_SOURCE != "pipeline" && $CI_COMMIT_BRANCH == "sols_cc"
-    when: manual
-  dependencies:
-  - ansible-syntax
+    - if: '$CI_PIPELINE_SOURCE =~ /^(pipeline|parent_pipeline)$/'
+      when: always
+    - when: never
+
+deploying-content-connect:
+  stage: apply
+  extends: .ssh_setup
+  needs:
+    - job: ansible_syntax_check
+      artifacts: false
+  script:
+   - ansible-playbook ${ANSIBLE_VERBOSITY} -i "tf_inventories/${VPC}/${INVENTORY}" dctm-cc-prod.yml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE =~ /^(pipeline|parent_pipeline)$/ && $CI_COMMIT_BRANCH == "sols_cc"'
+      when: manual
+    - when: never
