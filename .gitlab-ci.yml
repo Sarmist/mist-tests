@@ -1,36 +1,53 @@
-stages:
-  - provision
+image:
+  name: ccg-cmdg-docker-virtual.artifactory.alm.corp.hmrc.gov.uk/ansible-local/cmdg-ansible:2.13.6
 
-variables:
-  ENVIRONMENT:
-    description: "Please Select Target environment."
-    value: ""
-    options:
-      - ""
-      - proving
-      - training
-      - production
+stages:
+  - validate
+  - apply
+
+default:
+  tags:
+    - SDEP-Prod
 
 workflow:
-  name: "Pipeline for deploying Legal Content Connect to $ENVIRONMENT"
   rules:
-  - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
-    when: always
-    variables:
-        TGT_RUNNER: SDEP-Prod
-  - when: never
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - when: always
 
-provision-content-connect:
-  stage: provision
-  tags:
-    - $TGT_RUNNER
-  trigger:
-    include: 
-      - local: .gitlab-ci-cc.yml
-    strategy: depend
-  variables:
-    VPC: "prod"
-    INVENTORY: $ENVIRONMENT
+variables:
+  AWS_DEFAULT_REGION: eu-west-2
+  ANSIBLE_HOST_KEY_CHECKING: "false"
+  PROD_SSH_KEY_VALUE: "$PROD_SSH_KEY"
+  LOADED_VAULT_TOKEN: "$PROD_VAULT_TOKEN"
+
+.ssh_setup:
+  before_script:
+    - mkdir -p "${HOME}/.ssh"
+    - chmod 700 "${HOME}/.ssh"
+    - echo -e "$PROD_SSH_KEY_VALUE" | tr -d '\r' > ~/.ssh/id_rsa
+    - chmod 600 "${HOME}/.ssh/id_rsa"
+  after_script:
+    - rm -f "${HOME}/.ssh/id_rsa"
+
+ansible_syntax_check:
+  stage: validate
+  script:
+    - ansible-playbook ${ANSIBLE_VERBOSITY} -i "tf_inventories/${VPC}/${INVENTORY}" dctm-cc-prod.yml --syntax-check
   rules:
-    - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
+    - if: '$CI_PIPELINE_SOURCE =~ /^(pipeline|parent_pipeline)$/'
+      when: always
+    - when: never
+
+deploying-content-connect:
+  stage: apply
+  extends: .ssh_setup
+  needs:
+    - job: ansible_syntax_check
+      artifacts: false
+  script:
+   - ansible-playbook ${ANSIBLE_VERBOSITY} -i "tf_inventories/${VPC}/${INVENTORY}" dctm-cc-prod.yml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE =~ /^(pipeline|parent_pipeline)$/ && $CI_COMMIT_BRANCH == "sols_cc"'
       when: manual
+    - when: never
