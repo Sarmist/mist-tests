@@ -1,110 +1,104 @@
-# - name: AMI Partioning
-#   hosts: all
-#   remote_user: ec2-user
-#   # become_user: root
-#   gather_facts: true
-#   become: true
-#   any_errors_fatal: true
-#   serial: 1
-#   tags: [ 'hashicorp','first_run']
-#   tasks:
-#     - name: Partition the secondary disk
-#       include_tasks: disk_hardening_prod.yml
-
+- name: AMI Partioning
+  hosts: all
+  remote_user: ec2-user
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  serial: 1
+  tags: [ 'hashicorp','first_run']
+  tasks:
+    - name: Partition the secondary disk
+      include_tasks: disk_hardening_prod.yml
 
 - name: Find or Create Secrets
   hosts: all
   remote_user: ec2-user
-  # become_user: root
-  gather_facts: true
   become: true
+  gather_facts: true
   any_errors_fatal: true
-  
   serial: 1
   tags: [ 'hashicorp','first_run']
   tasks:
-    - debug: 
-        msg: "Secrets mounted at {{ hcv_kv_engine_default }}"
-    - debug: 
-        msg: "Secrets base path at {{ hcv_secrets_base_path }}"
+    - name: Log Vault mount and base path
+      debug:
+        msg:
+          - "Secrets mounted at {{ hcv_kv_engine_default }}"
+          - "Secrets base path at {{ hcv_secrets_base_path }}"
 
-    - name: create the variables
-      no_log: true
+    - name: Create dynamic secrets
       include_tasks: hcv_find_or_create.yml
       loop: "{{ hcv_dynamic_secrets | default([]) }}"
       loop_control:
-        index_var: index
+        loop_var: secret_item
       vars:
-        secret_key: "{{ hcv_dynamic_secrets[index].secret_key }}"
-        secret: "{{ hcv_dynamic_secrets[index].secret }}"
-        secret_complexity: "{{ hcv_dynamic_secrets[index].secret_complexity }}"
+        secret_key: "{{ secret_item.secret_key }}"
+        secret: "{{ secret_item.secret }}"
+        secret_complexity: "{{ secret_item.secret_complexity }}"
         mount: "{{ hcv_kv_engine_default }}"
         base_path: "{{ hcv_secrets_base_path }}"
         find_secret_path: "{{ hcv_play_secrets }}"
-        secret_name: "{{ hcv_dynamic_secrets[index].name }}"
-
-    - name: set the variables
+        secret_name: "{{ secret_item.name }}"
       no_log: true
-      include_tasks: set_content_server_secrets.yml
-      loop: 
-        - "{{ hcv_dynamic_secrets | default([]) }}"
-      loop_control:
-        index_var: index
-      vars:
-        secret: "{{ hcv_dynamic_secrets[index].secret }}"
-        mount: "{{ hcv_kv_engine_default }}"
-        base_path: "{{ hcv_secrets_base_path }}"
-        secret_name:  "{{ hcv_dynamic_secrets[index].name }}"
 
-    - name: set the RDS variables
+    - name: Set dynamic Content Server secrets
       include_tasks: set_content_server_secrets.yml
-      loop: 
-        - "{{ hcv_rds_secrets | default([]) }}"
+      loop: "{{ hcv_dynamic_secrets | default([]) }}"
       loop_control:
-        index_var: index
+        loop_var: secret_item
       vars:
-        secret: "{{ hcv_rds_secrets[index].secret }}"
+        secret: "{{ secret_item.secret }}"
         mount: "{{ hcv_kv_engine_default }}"
         base_path: "{{ hcv_secrets_base_path }}"
-        secret_name:  "{{ hcv_rds_secrets[index].name }}"
+        secret_name: "{{ secret_item.name }}"
+      no_log: true
+
+    - name: Set RDS secrets
+      include_tasks: set_content_server_secrets.yml
+      loop: "{{ hcv_rds_secrets | default([]) }}"
+      loop_control:
+        loop_var: secret_item
+      vars:
+        secret: "{{ secret_item.secret }}"
+        mount: "{{ hcv_kv_engine_default }}"
+        base_path: "{{ hcv_secrets_base_path }}"
+        secret_name: "{{ secret_item.name }}"
+      no_log: true
     - debug: 
         msg: "Secrets of RDS {{ retrieved_rds_password }}"
 
-    - name: set the rds certificates
+    - name: Set RDS certificates
       include_tasks: set_certs_for_cc.yml
       vars:
         vault_key_url: "{{ rds_certificate }}"
-    - name: set rds certificate
+      no_log: true
+    
+    - name: Store RDS certificate chain fact
       set_fact:
         rds_cert_chain : "{{ vault_response.json.data.data.rds_cert_chain }}"
+      no_log: true
 
-    - name: set the lb certificates
+    - name: Set LB certificates
       include_tasks: set_certs_for_cc.yml
       vars:
         vault_key_url: "{{ lb_certificate }}"
-    - name: set lb cer and key
+      no_log: true
+    
+    - name: Store LB cert and key facts
       set_fact:
         lb_cer : "{{ vault_response.json.data.data.lb_cert }}"
         lb_key : "{{ vault_response.json.data.data.lb_key }}"
+      no_log: true
 
 
 
-# - name: Install DCTM CC
-#   gather_facts: true
-#   hosts: ccnt_01
-#   remote_user: ec2-user
-#   become: true
-#   become_user: root
-#   any_errors_fatal: true
-#   roles:
-#     - { role: dctm_content_connect, tags: [ 'dctm','dctm_cc','first_run'] }
-
-- name: Install DCTM CC
-  gather_facts: true
-  # hosts: ccnt_02
+- name: Install Content Connect
+  hosts: ccnt_01,ccnt_02
   remote_user: ec2-user
   become: true
-  become_user: root
+  #become_user: root
+  gather_facts: true
   any_errors_fatal: true
   roles:
-    - { role: dctm_content_connect, tags: [ 'dctm','dctm_cc','first_run'] }
+    - role: dctm_content_connect
+      tags: ["dctm", "dctm_cc", "first_run"]
+
