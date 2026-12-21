@@ -1,17 +1,5 @@
-default:
-  tags:
-    - $TGT_RUNNER
-
-
-workflow:
-  name: 'Pipeline for Sols $ENVIRONMENT CC Server Deployment'
-  rules:
-  - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
-    variables:
-        TGT_RUNNER: Test-SDEP-PROD #SDEP-Prod
-
 stages:
-- CC Server Installation
+  - provision
 
 variables:
   ENVIRONMENT:
@@ -22,14 +10,27 @@ variables:
       - proving
       - training
       - production
-   
-CC-Provisioner:
-  stage: CC Server Installation
+
+workflow:
+  name: "Pipeline for deploying Legal Content Connect to $ENVIRONMENT"
+  rules:
+  - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
+    when: always
+    variables:
+        TGT_RUNNER: SDEP-Prod
+  - when: never
+
+provision-content-connect:
+  stage: provision
+  tags:
+    - $TGT_RUNNER
   trigger:
-    include: '.gitlab-ci-cc.yml'
+    include: 
+      - local: .gitlab-ci-cc.yml
+    strategy: depend
   variables:
     VPC: "prod"
     INVENTORY: $ENVIRONMENT
   rules:
-    - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(preprod)/ || $ENVIRONMENT=~ /^(production)/
+    - if: $ENVIRONMENT=~ /^(proving)/ || $ENVIRONMENT=~ /^(training)/ || $ENVIRONMENT=~ /^(production)/
       when: manual
