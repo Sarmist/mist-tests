@@ -1,0 +1,80 @@
+- name: Copy Script 1
+  copy:
+    src: script_1_prod.sh.j2
+    dest: "/root/script_1.sh"
+    owner: root
+    group: root
+    mode: 0775
+  tags:
+    - xcp
+  
+- name: Copy Script 2
+  copy:
+    src: script_2.sh.j2
+    dest: "/root/script_2.sh"
+    owner: root
+    group: root
+    mode: 0775
+  tags:
+    - xcp
+
+
+- name: Copy Script 3
+  copy:
+    src: script_3.sh.j2
+    dest: "/root/script_3.sh"
+    owner: root
+    group: root
+    mode: 0775
+  tags:
+    - xcp
+
+
+# - name: Copy Script 4
+#   copy:
+#     src: script_4_prod.sh.j2
+#     dest: "/root/script_4.sh"
+#     owner: root
+#     group: root
+#     mode: 0775
+#   tags:
+#     - xcp
+
+- name: Exceute script 1
+  no_log: true
+  shell: "sh -x /root/script_1.sh >> /root/script_1.log"
+
+- name: Reboot after 1st script
+  reboot:
+
+- name: Exceute script 2
+  no_log: true
+  shell: "sh -x /root/script_2.sh >> /root/script_2.log"
+
+- name: Reboot after 2nd script
+  reboot:
+
+- name: Exceute script 3
+  no_log: true
+  shell: "sh -x /root/script_3.sh >> /root/script_3.log"
+
+- name: Reboot after 3rd script
+  reboot:
+
+# commented - as there is no need for extra disk for dynatrace
+# - name: Do changes on the 3rd disk
+#   shell: "sh -x /root/script_4.sh >> /root/script_4.log"
+
+# - name: Reboot after additional disk script
+#   reboot:
+
+# UnComment only for CS.
+# - name: Copy pam.d file
+#   copy:
+#     src: pam.d.sh.j2
+#     dest: "/etc/pam.d/su"
+#     owner: root
+#     group: root
+#     mode: 0644
+#   tags:
+#     - xcp
